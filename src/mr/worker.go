@@ -2,6 +2,7 @@ package mr
 
 import (
 	"fmt"
+	"math/rand"
 	"time"
 )
 import "log"
@@ -27,7 +28,9 @@ func Worker(mapf func(string, string) []KeyValue,
 	reducef func(string, []string) string) {
 
 	// Your worker implementation here.
-	Register()
+	host := "localhost"
+	port := string(string(rand.Intn(10000)))
+	workerId := Register(host, port)
 	for {
 		task := RequestTask()
 		switch task.TaskType {
@@ -49,8 +52,14 @@ func Worker(mapf func(string, string) []KeyValue,
 
 }
 
-func Register() {
-
+func Register(host string, port string) int {
+	args := RegisterArgs{Host: host, Port: port}
+	reply := RegisterReply{}
+	ok := call("Coordinator.Register", &args, &reply)
+	if !ok {
+		log.Fatalf("Register RPC failed! Host: %s Port: %s", host, port)
+	}
+	return reply.WorkerId
 }
 
 func RequestTask() Task {

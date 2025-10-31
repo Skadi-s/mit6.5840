@@ -45,6 +45,15 @@ type TaskStatus struct {
 	startTime     time.Time
 }
 
+type Task struct {
+	TaskId   int
+	WorkerId int
+	TaskType TaskType
+	file     string
+	nMap     int
+	nReduce  int
+}
+
 // Your code here -- RPC handlers for the worker to call.
 
 // Example an example RPC handler.

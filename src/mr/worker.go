@@ -32,7 +32,7 @@ func Worker(mapf func(string, string) []KeyValue,
 	port := string(string(rand.Intn(10000)))
 	workerId := Register(host, port)
 	for {
-		task := RequestTask()
+		task := RequestTask(workerId)
 		switch task.TaskType {
 		case MapTask:
 			doMapTask()
@@ -62,8 +62,14 @@ func Register(host string, port string) int {
 	return reply.WorkerId
 }
 
-func RequestTask() Task {
-	return Task{}
+func RequestTask(workerId int) *Task {
+	args := RequestTaskArgs{WorkerId: workerId}
+	reply := RequestTaskReply{}
+	ok := call("Coordinator.RequestTask", &args, &reply)
+	if !ok {
+		log.Fatalf("RequestTask RPC failed! WorkerId: %d", workerId)
+	}
+	return reply.Task
 }
 
 func doMapTask() {

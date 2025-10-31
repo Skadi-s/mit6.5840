@@ -66,6 +66,57 @@ func (c *Coordinator) Register(args *RegisterArgs, reply *RegisterReply) error {
 	return nil
 }
 
+func (c *Coordinator) RequestTask(args *RequestTaskArgs, reply *RequestTaskReply) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.mapDone {
+		for _, taskStatus := range c.mapTaskStatus {
+			if taskStatus.processStatus == Waiting {
+				taskStatus.processStatus = Running
+				taskStatus.workerId = args.WorkerId
+				taskStatus.startTime = time.Now()
+				reply.Task = &Task{
+					TaskId:   taskStatus.taskId,
+					WorkerId: args.WorkerId,
+					TaskType: MapTask,
+					file:     c.files[taskStatus.taskId],
+					nMap:     c.nMap,
+					nReduce:  c.nReduce,
+				}
+				return nil
+			}
+		}
+		reply.Task = &Task{
+			TaskType: WaitTask,
+		}
+		return nil
+	} else if !c.reduceDone {
+		for _, taskStatus := range c.reduceTaskStatus {
+			if taskStatus.processStatus == Waiting {
+				taskStatus.processStatus = Running
+				taskStatus.workerId = args.WorkerId
+				taskStatus.startTime = time.Now()
+				reply.Task = &Task{
+					TaskId:   taskStatus.taskId,
+					WorkerId: args.WorkerId,
+					TaskType: ReduceTask,
+					nMap:     c.nMap,
+					nReduce:  c.nReduce,
+				}
+				return nil
+			}
+		}
+		reply.Task = &Task{
+			TaskType: ExitTask,
+		}
+		return nil
+	}
+	reply.Task = &Task{
+		TaskType: ExitTask,
+	}
+	return nil
+}
+
 // Example an example RPC handler.
 //
 // the RPC argument and reply types are defined in rpc.go.

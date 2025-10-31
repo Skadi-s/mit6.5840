@@ -32,6 +32,14 @@ type RegisterReply struct {
 	WorkerId int
 }
 
+type RequestTaskArgs struct {
+	WorkerId int
+}
+
+type RequestTaskReply struct {
+	Task *Task
+}
+
 // Cook up a unique-ish UNIX-domain socket name
 // in /var/tmp, for the coordinator.
 // Can't use the current directory since

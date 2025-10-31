@@ -23,7 +23,14 @@ type ExampleReply struct {
 }
 
 // Add your RPC definitions here.
+type RegisterArgs struct {
+	Host string
+	Port string
+}
 
+type RegisterReply struct {
+	WorkerId int
+}
 
 // Cook up a unique-ish UNIX-domain socket name
 // in /var/tmp, for the coordinator.

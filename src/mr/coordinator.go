@@ -23,6 +23,7 @@ type Coordinator struct {
 }
 
 type TaskType int
+type ProcessStatus int
 
 const (
 	MapTask TaskType = iota
@@ -31,11 +32,17 @@ const (
 	ExitTask
 )
 
+const (
+	Waiting ProcessStatus = iota
+	Running
+	Finished
+)
+
 type TaskStatus struct {
-	taskType  TaskType
-	taskId    int
-	workerId  int
-	startTime time.Time
+	processStatus ProcessStatus
+	taskId        int
+	workerId      int
+	startTime     time.Time
 }
 
 // Your code here -- RPC handlers for the worker to call.
@@ -79,6 +86,20 @@ func MakeCoordinator(files []string, nReduce int) *Coordinator {
 	c := Coordinator{}
 
 	// Your code here.
+	c.files = files
+	c.nReduce = nReduce
+	c.nMap = len(files)
+	c.mapTaskStatus = make([]TaskStatus, c.nMap)
+	c.reduceTaskStatus = make([]TaskStatus, c.nReduce)
+	c.mapDone = false
+	c.reduceDone = false
+	c.mu = sync.Mutex{}
+	for i := 0; i < c.nMap; i++ {
+		c.mapTaskStatus[i] = TaskStatus{processStatus: Waiting, taskId: i}
+	}
+	for i := 0; i < c.nReduce; i++ {
+		c.reduceTaskStatus[i] = TaskStatus{processStatus: Waiting, taskId: i}
+	}
 
 	c.server()
 	return &c

@@ -1,8 +1,11 @@
 package mr
 
 import (
+	"encoding/json"
 	"fmt"
+	"io/ioutil"
 	"math/rand"
+	"os"
 	"time"
 )
 import "log"
@@ -35,7 +38,7 @@ func Worker(mapf func(string, string) []KeyValue,
 		task := RequestTask(workerId)
 		switch task.TaskType {
 		case MapTask:
-			doMapTask()
+			doMapTask(task, mapf)
 		case ReduceTask:
 			doReduceTask()
 		case WaitTask:
@@ -72,8 +75,42 @@ func RequestTask(workerId int) *Task {
 	return reply.Task
 }
 
-func doMapTask() {
-
+func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
+	// open file
+	file, err := os.Open(Task.file)
+	if err != nil {
+		log.Fatalf("Open file %s failed!", Task.file)
+	}
+	content, err := ioutil.ReadAll(file)
+	if err != nil {
+		log.Fatalf("ReadAll file %s failed!", Task.file)
+	}
+	file.Close()
+	// call map func
+	kva := mapf(Task.file, string(content))
+	// partition key-value pairs.
+	partitions := make([][]KeyValue, Task.nReduce)
+	for _, kv := range kva {
+		reduceTaskNum := ihash(kv.Key) % Task.nReduce
+		partitions[reduceTaskNum] = append(partitions[reduceTaskNum], kv)
+	}
+	// write to intermediate files.
+	for i := 0; i < Task.nReduce; i++ {
+		// create temp file
+		tempFileName := fmt.Sprintf("mr-%d-%d", Task.file, i)
+		tempFile, err := os.Create(tempFileName)
+		defer tempFile.Close()
+		if err != nil {
+			log.Fatalf("WriteAll tempFile %s failed!", tempFileName)
+		}
+		enc := json.NewEncoder(tempFile)
+		for _, kv := range partitions[i] {
+			err := enc.Encode(&kv)
+			if err != nil {
+				log.Fatalf("WriteAll tempFile %s failed!", tempFileName)
+			}
+		}
+	}
 }
 
 func doReduceTask() {

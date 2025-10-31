@@ -15,6 +15,7 @@ type Coordinator struct {
 	files            []string
 	mapTaskStatus    []TaskStatus
 	reduceTaskStatus []TaskStatus
+	workers          map[string]int
 	nReduce          int
 	nMap             int
 	mapDone          bool
@@ -55,6 +56,15 @@ type Task struct {
 }
 
 // Your code here -- RPC handlers for the worker to call.
+
+func (c *Coordinator) Register(args *RegisterArgs, reply *RegisterReply) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	workerId := len(c.workers) + 1
+	c.workers[args.Host+":"+args.Port] = workerId
+	reply.WorkerId = workerId
+	return nil
+}
 
 // Example an example RPC handler.
 //
@@ -109,6 +119,7 @@ func MakeCoordinator(files []string, nReduce int) *Coordinator {
 	for i := 0; i < c.nReduce; i++ {
 		c.reduceTaskStatus[i] = TaskStatus{processStatus: Waiting, taskId: i}
 	}
+	c.workers = make(map[string]int)
 
 	c.server()
 	return &c

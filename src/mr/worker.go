@@ -6,6 +6,8 @@ import (
 	"io/ioutil"
 	"math/rand"
 	"os"
+	"path/filepath"
+	"sort"
 	"time"
 )
 import "log"
@@ -17,6 +19,12 @@ type KeyValue struct {
 	Key   string
 	Value string
 }
+
+type ByKey []KeyValue
+
+func (a ByKey) Len() int           { return len(a) }
+func (a ByKey) Swap(i, j int)      { a[i], a[j] = a[j], a[i] }
+func (a ByKey) Less(i, j int) bool { return a[i].Key < a[j].Key }
 
 // use ihash(key) % NReduce to choose the reduce
 // task number for each KeyValue emitted by Map.
@@ -40,7 +48,7 @@ func Worker(mapf func(string, string) []KeyValue,
 		case MapTask:
 			doMapTask(task, mapf)
 		case ReduceTask:
-			doReduceTask()
+			doReduceTask(task, reducef)
 		case WaitTask:
 			time.Sleep(time.Second * 10)
 		case ExitTask:
@@ -94,7 +102,7 @@ func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
 		reduceTaskNum := ihash(kv.Key) % Task.nReduce
 		partitions[reduceTaskNum] = append(partitions[reduceTaskNum], kv)
 	}
-	// write to intermediate files.
+	// write to kva files.
 	for i := 0; i < Task.nReduce; i++ {
 		// create temp file
 		tempFileName := fmt.Sprintf("mr-%d-%d", Task.file, i)
@@ -113,8 +121,55 @@ func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
 	}
 }
 
-func doReduceTask() {
+func doReduceTask(Task *Task, reducef func(string, []string) string) {
+	// read kva files.
+	pattern := fmt.Sprintf("mr-*-%d", Task.file)
+	files, err := filepath.Glob(pattern)
+	if err != nil {
+		log.Fatalf("filepath.Glob %s failed!", pattern)
+	}
+	kva := []KeyValue{}
+	for _, filename := range files {
+		file, err := os.Open(filename)
+		if err != nil {
+			log.Fatalf("Open file %s failed!", filename)
+		}
+		defer file.Close()
+		dec := json.NewDecoder(file)
+		for {
+			var kv KeyValue
+			if err := dec.Decode(&kv); err != nil {
+				break
+			}
+			kva = append(kva, kv)
+		}
+	}
+	// sort key-value pairs by key.
+	sort.Sort(ByKey(kva))
 
+	ofilename := fmt.Sprintf("mr-out-%d", Task.TaskId)
+	ofile, err := os.CreateTemp("", ofilename)
+	if err != nil {
+		log.Fatalf("CreateTemp file %s failed!", ofilename)
+	}
+
+	i := 0
+	for i < len(kva) {
+		j := i + 1
+		for j < len(kva) && kva[j].Key == kva[i].Key {
+			j++
+		}
+		values := []string{}
+		for k := i; k < j; k++ {
+			values = append(values, kva[k].Value)
+		}
+		output := reducef(kva[i].Key, values)
+
+		// this is the correct format for each line of Reduce output.
+		fmt.Fprintf(ofile, "%v %v\n", kva[i].Key, output)
+
+		i = j
+	}
 }
 
 func Report() {

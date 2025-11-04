@@ -226,6 +226,8 @@ func (c *Coordinator) server() {
 func (c *Coordinator) Done() bool {
 
 	// Your code here.
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
 	return c.mapDone && c.reduceDone
 }

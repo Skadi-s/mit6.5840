@@ -117,6 +117,35 @@ func (c *Coordinator) RequestTask(args *RequestTaskArgs, reply *RequestTaskReply
 	return nil
 }
 
+func (c *Coordinator) Report(args *ReportTaskArgs, reply *ReportTaskReply) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	task := args.Task
+	if task.TaskType == MapTask {
+		if c.mapTaskStatus[task.TaskId].workerId == task.WorkerId && c.mapTaskStatus[task.TaskId].processStatus == Running {
+			c.mapTaskStatus[task.TaskId].processStatus = Finished
+		}
+		for _, taskStatus := range c.mapTaskStatus {
+			if taskStatus.processStatus != Finished {
+				return nil
+			}
+		}
+		c.mapDone = true
+	}
+	if task.TaskType == ReduceTask {
+		if c.reduceTaskStatus[task.TaskId].workerId == task.WorkerId && c.reduceTaskStatus[task.TaskId].processStatus == Running {
+			c.reduceTaskStatus[task.TaskId].processStatus = Finished
+		}
+		for _, taskStatus := range c.reduceTaskStatus {
+			if taskStatus.processStatus != Finished {
+				return nil
+			}
+		}
+		c.reduceDone = true
+	}
+	return nil
+}
+
 // Example an example RPC handler.
 //
 // the RPC argument and reply types are defined in rpc.go.
@@ -142,11 +171,10 @@ func (c *Coordinator) server() {
 // Done main/mrcoordinator.go calls Done() periodically to find out
 // if the entire job has finished.
 func (c *Coordinator) Done() bool {
-	ret := false
 
 	// Your code here.
 
-	return ret
+	return c.mapDone && c.reduceDone
 }
 
 // MakeCoordinator create a Coordinator.

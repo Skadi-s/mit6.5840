@@ -55,7 +55,7 @@ func Worker(mapf func(string, string) []KeyValue,
 		default:
 			log.Fatalf("Unknown task type %v", task.TaskType)
 		}
-		Report()
+		Report(task)
 	}
 	// uncomment to send the Example RPC to the coordinator.
 	// CallExample()
@@ -167,8 +167,13 @@ func doReduceTask(Task *Task, reducef func(string, []string) string) {
 	}
 }
 
-func Report() {
-
+func Report(task *Task) {
+	args := ReportTaskArgs{Task: task}
+	reply := ReportTaskReply{}
+	ok := call("Coordinator.Report", &args, &reply)
+	if !ok {
+		log.Fatalf("ReportTask RPC failed! TaskId: %d", task.TaskId)
+	}
 }
 
 // example function to show how to make an RPC call to the coordinator.

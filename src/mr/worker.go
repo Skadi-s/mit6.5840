@@ -52,7 +52,7 @@ func Worker(mapf func(string, string) []KeyValue,
 			doReduceTask(task, reducef)
 			Report(task)
 		case WaitTask:
-			time.Sleep(time.Second * 10)
+			time.Sleep(WaitTime)
 		case ExitTask:
 			return
 		default:
@@ -110,17 +110,17 @@ func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
 		temp, err := os.CreateTemp(".", "mr-temp-*")
 		if err != nil {
 			log.Fatalf("CreateTemp file failed!: %v", err)
-			enc := json.NewEncoder(temp)
-			for _, kv := range partitions[i] {
-				err := enc.Encode(&kv)
-				if err != nil {
-					log.Fatalf("WriteAll tempFile %s failed!", temp)
-				}
+		}
+		enc := json.NewEncoder(temp)
+		for _, kv := range partitions[i] {
+			err := enc.Encode(&kv)
+			if err != nil {
+				log.Fatalf("WriteAll tempFile %s failed!", temp)
 			}
-			temp.Close()
-			if err := os.Rename(temp.Name(), finalName); err != nil {
-				log.Fatalf("Rename file %s to %s failed!", temp.Name(), finalName)
-			}
+		}
+		temp.Close()
+		if err := os.Rename(temp.Name(), finalName); err != nil {
+			log.Fatalf("Rename file %s to %s failed!", temp.Name(), finalName)
 		}
 	}
 }

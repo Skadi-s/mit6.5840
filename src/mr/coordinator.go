@@ -40,6 +40,8 @@ const (
 	Finished
 )
 
+const WaitTime = 5 * time.Second
+
 type TaskStatus struct {
 	processStatus ProcessStatus
 	taskId        int
@@ -151,7 +153,7 @@ func (c *Coordinator) updateTaskStatus(taskStatuses []TaskStatus, task *Task) er
 	for i, ts := range taskStatuses {
 		if ts.taskId == task.TaskId {
 			if ts.workerId == task.WorkerId && ts.processStatus == Running {
-				c.mapTaskStatus[i].processStatus = Finished
+				taskStatuses[i].processStatus = Finished
 				return nil
 			}
 			return fmt.Errorf("task %d is not in the expected state", task.TaskId)

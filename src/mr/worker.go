@@ -105,11 +105,11 @@ func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
 	for i := 0; i < Task.NReduce; i++ {
 		// create temp file
 		tempFileName := fmt.Sprintf("mr-%d-%d", Task.TaskId, i)
-		tempFile, err := os.Create(tempFileName)
+		tempFile, err := os.CreateTemp("", tempFileName)
+		defer tempFile.Close()
 		if err != nil {
 			log.Fatalf("CreateTemp file %s failed!", tempFileName)
 		}
-		defer tempFile.Close()
 		enc := json.NewEncoder(tempFile)
 		for _, kv := range partitions[i] {
 			err := enc.Encode(&kv)
@@ -143,10 +143,11 @@ func doReduceTask(Task *Task, reducef func(string, []string) string) {
 	sort.Sort(ByKey(kva))
 
 	ofilename := fmt.Sprintf("mr-out-%d", Task.TaskId)
-	ofile, err := os.CreateTemp("", ofilename)
+	ofile, err := os.Create(ofilename)
 	if err != nil {
-		log.Fatalf("CreateTemp file %s failed!", ofilename)
+		log.Fatalf("Create file %s failed!", ofilename)
 	}
+	defer ofile.Close()
 
 	i := 0
 	for i < len(kva) {

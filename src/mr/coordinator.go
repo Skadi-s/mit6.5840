@@ -50,9 +50,9 @@ type Task struct {
 	TaskId   int
 	WorkerId int
 	TaskType TaskType
-	file     string
-	nMap     int
-	nReduce  int
+	File     string
+	NMap     int
+	NReduce  int
 }
 
 // Your code here -- RPC handlers for the worker to call.
@@ -70,18 +70,18 @@ func (c *Coordinator) RequestTask(args *RequestTaskArgs, reply *RequestTaskReply
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.mapDone {
-		for _, taskStatus := range c.mapTaskStatus {
+		for i, taskStatus := range c.mapTaskStatus {
 			if taskStatus.processStatus == Waiting {
-				taskStatus.processStatus = Running
-				taskStatus.workerId = args.WorkerId
-				taskStatus.startTime = time.Now()
+				c.mapTaskStatus[i].processStatus = Running
+				c.mapTaskStatus[i].workerId = args.WorkerId
+				c.mapTaskStatus[i].startTime = time.Now()
 				reply.Task = &Task{
 					TaskId:   taskStatus.taskId,
 					WorkerId: args.WorkerId,
 					TaskType: MapTask,
-					file:     c.files[taskStatus.taskId],
-					nMap:     c.nMap,
-					nReduce:  c.nReduce,
+					File:     c.files[taskStatus.taskId],
+					NMap:     c.nMap,
+					NReduce:  c.nReduce,
 				}
 				return nil
 			}
@@ -91,17 +91,17 @@ func (c *Coordinator) RequestTask(args *RequestTaskArgs, reply *RequestTaskReply
 		}
 		return nil
 	} else if !c.reduceDone {
-		for _, taskStatus := range c.reduceTaskStatus {
+		for i, taskStatus := range c.reduceTaskStatus {
 			if taskStatus.processStatus == Waiting {
-				taskStatus.processStatus = Running
-				taskStatus.workerId = args.WorkerId
-				taskStatus.startTime = time.Now()
+				c.reduceTaskStatus[i].processStatus = Running
+				c.reduceTaskStatus[i].workerId = args.WorkerId
+				c.reduceTaskStatus[i].startTime = time.Now()
 				reply.Task = &Task{
 					TaskId:   taskStatus.taskId,
 					WorkerId: args.WorkerId,
 					TaskType: ReduceTask,
-					nMap:     c.nMap,
-					nReduce:  c.nReduce,
+					NMap:     c.nMap,
+					NReduce:  c.nReduce,
 				}
 				return nil
 			}

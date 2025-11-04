@@ -46,8 +46,10 @@ func Worker(mapf func(string, string) []KeyValue,
 		switch task.TaskType {
 		case MapTask:
 			doMapTask(task, mapf)
+			Report(task)
 		case ReduceTask:
 			doReduceTask(task, reducef)
+			Report(task)
 		case WaitTask:
 			time.Sleep(time.Second * 10)
 		case ExitTask:
@@ -55,7 +57,6 @@ func Worker(mapf func(string, string) []KeyValue,
 		default:
 			log.Fatalf("Unknown task type %v", task.TaskType)
 		}
-		Report(task)
 	}
 	// uncomment to send the Example RPC to the coordinator.
 	// CallExample()
@@ -104,18 +105,21 @@ func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
 	// write to kva files.
 	for i := 0; i < Task.NReduce; i++ {
 		// create temp file
-		tempFileName := fmt.Sprintf("mr-%d-%d", Task.TaskId, i)
-		tempFile, err := os.CreateTemp("", tempFileName)
-		defer tempFile.Close()
+		finalName := fmt.Sprintf("mr-%d-%d", Task.TaskId, i)
+		temp, err := os.CreateTemp(".", "mr-temp-*")
 		if err != nil {
-			log.Fatalf("CreateTemp file %s failed!", tempFileName)
+			log.Fatalf("CreateTemp file %s failed!", temp)
 		}
-		enc := json.NewEncoder(tempFile)
+		enc := json.NewEncoder(temp)
 		for _, kv := range partitions[i] {
 			err := enc.Encode(&kv)
 			if err != nil {
-				log.Fatalf("WriteAll tempFile %s failed!", tempFileName)
+				log.Fatalf("WriteAll tempFile %s failed!", temp)
 			}
+		}
+		temp.Close()
+		if err := os.Rename(temp.Name(), finalName); err != nil {
+			log.Fatalf("Rename file %s to %s failed!", temp.Name(), finalName)
 		}
 	}
 }

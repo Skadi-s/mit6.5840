@@ -10,6 +10,7 @@ import (
 	"net/rpc"
 	"os"
 	"sort"
+	"strconv"
 	"time"
 )
 
@@ -39,7 +40,7 @@ func Worker(mapf func(string, string) []KeyValue,
 
 	// Your worker implementation here.
 	host := "localhost"
-	port := string(string(rand.Intn(10000)))
+	port := strconv.Itoa(rand.Intn(10000))
 	workerId := Register(host, port)
 	for {
 		task := RequestTask(workerId)
@@ -108,18 +109,18 @@ func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
 		finalName := fmt.Sprintf("mr-%d-%d", Task.TaskId, i)
 		temp, err := os.CreateTemp(".", "mr-temp-*")
 		if err != nil {
-			log.Fatalf("CreateTemp file %s failed!", temp)
-		}
-		enc := json.NewEncoder(temp)
-		for _, kv := range partitions[i] {
-			err := enc.Encode(&kv)
-			if err != nil {
-				log.Fatalf("WriteAll tempFile %s failed!", temp)
+			log.Fatalf("CreateTemp file failed!: %v", err)
+			enc := json.NewEncoder(temp)
+			for _, kv := range partitions[i] {
+				err := enc.Encode(&kv)
+				if err != nil {
+					log.Fatalf("WriteAll tempFile %s failed!", temp)
+				}
 			}
-		}
-		temp.Close()
-		if err := os.Rename(temp.Name(), finalName); err != nil {
-			log.Fatalf("Rename file %s to %s failed!", temp.Name(), finalName)
+			temp.Close()
+			if err := os.Rename(temp.Name(), finalName); err != nil {
+				log.Fatalf("Rename file %s to %s failed!", temp.Name(), finalName)
+			}
 		}
 	}
 }
@@ -131,9 +132,11 @@ func doReduceTask(Task *Task, reducef func(string, []string) string) {
 		filename := fmt.Sprintf("mr-%d-%d", i, Task.TaskId)
 		file, err := os.Open(filename)
 		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
 			log.Fatalf("Open file %s failed!", filename)
 		}
-		defer file.Close()
 		dec := json.NewDecoder(file)
 		for {
 			var kv KeyValue
@@ -142,16 +145,16 @@ func doReduceTask(Task *Task, reducef func(string, []string) string) {
 			}
 			kva = append(kva, kv)
 		}
+		file.Close()
 	}
 	// sort key-value pairs by key.
 	sort.Sort(ByKey(kva))
 
-	ofilename := fmt.Sprintf("mr-out-%d", Task.TaskId)
-	ofile, err := os.Create(ofilename)
+	finalName := fmt.Sprintf("mr-out-%d", Task.TaskId)
+	temp, err := os.CreateTemp(".", "mr-out-temp-*")
 	if err != nil {
-		log.Fatalf("Create file %s failed!", ofilename)
+		log.Fatalf("CreateTemp file failed!: %v", err)
 	}
-	defer ofile.Close()
 
 	i := 0
 	for i < len(kva) {
@@ -166,9 +169,12 @@ func doReduceTask(Task *Task, reducef func(string, []string) string) {
 		output := reducef(kva[i].Key, values)
 
 		// this is the correct format for each line of Reduce output.
-		fmt.Fprintf(ofile, "%v %v\n", kva[i].Key, output)
-
+		fmt.Fprintf(temp, "%v %v\n", kva[i].Key, output)
 		i = j
+	}
+	temp.Close()
+	if err := os.Rename(temp.Name(), finalName); err != nil {
+		log.Fatalf("Rename file %s to %s failed!", temp.Name(), finalName)
 	}
 }
 

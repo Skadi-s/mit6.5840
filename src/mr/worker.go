@@ -6,7 +6,6 @@ import (
 	"io/ioutil"
 	"math/rand"
 	"os"
-	"path/filepath"
 	"sort"
 	"time"
 )
@@ -85,32 +84,32 @@ func RequestTask(workerId int) *Task {
 
 func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
 	// open file
-	file, err := os.Open(Task.file)
+	file, err := os.Open(Task.File)
 	if err != nil {
-		log.Fatalf("Open file %s failed!", Task.file)
+		log.Fatalf("Open file %s failed!", Task.File)
 	}
 	content, err := ioutil.ReadAll(file)
 	if err != nil {
-		log.Fatalf("ReadAll file %s failed!", Task.file)
+		log.Fatalf("ReadAll file %s failed!", Task.File)
 	}
 	file.Close()
 	// call map func
-	kva := mapf(Task.file, string(content))
+	kva := mapf(Task.File, string(content))
 	// partition key-value pairs.
-	partitions := make([][]KeyValue, Task.nReduce)
+	partitions := make([][]KeyValue, Task.NReduce)
 	for _, kv := range kva {
-		reduceTaskNum := ihash(kv.Key) % Task.nReduce
+		reduceTaskNum := ihash(kv.Key) % Task.NReduce
 		partitions[reduceTaskNum] = append(partitions[reduceTaskNum], kv)
 	}
 	// write to kva files.
-	for i := 0; i < Task.nReduce; i++ {
+	for i := 0; i < Task.NReduce; i++ {
 		// create temp file
-		tempFileName := fmt.Sprintf("mr-%d-%d", Task.file, i)
+		tempFileName := fmt.Sprintf("mr-%d-%d", Task.TaskId, i)
 		tempFile, err := os.Create(tempFileName)
-		defer tempFile.Close()
 		if err != nil {
-			log.Fatalf("WriteAll tempFile %s failed!", tempFileName)
+			log.Fatalf("CreateTemp file %s failed!", tempFileName)
 		}
+		defer tempFile.Close()
 		enc := json.NewEncoder(tempFile)
 		for _, kv := range partitions[i] {
 			err := enc.Encode(&kv)
@@ -123,13 +122,9 @@ func doMapTask(Task *Task, mapf func(string, string) []KeyValue) {
 
 func doReduceTask(Task *Task, reducef func(string, []string) string) {
 	// read kva files.
-	pattern := fmt.Sprintf("mr-*-%d", Task.file)
-	files, err := filepath.Glob(pattern)
-	if err != nil {
-		log.Fatalf("filepath.Glob %s failed!", pattern)
-	}
 	kva := []KeyValue{}
-	for _, filename := range files {
+	for i := 0; i < Task.NMap; i++ {
+		filename := fmt.Sprintf("mr-%d-%d", i, Task.TaskId)
 		file, err := os.Open(filename)
 		if err != nil {
 			log.Fatalf("Open file %s failed!", filename)

@@ -40,7 +40,9 @@ const (
 	Finished
 )
 
-const WaitTime = 5 * time.Second
+const WaitTime = 500 * time.Millisecond
+
+const TaskTTL = 10 * time.Second
 
 type TaskStatus struct {
 	processStatus ProcessStatus
@@ -74,6 +76,19 @@ func (c *Coordinator) RequestTask(args *RequestTaskArgs, reply *RequestTaskReply
 	defer c.mu.Unlock()
 	if !c.mapDone {
 		for i, taskStatus := range c.mapTaskStatus {
+			if taskStatus.processStatus == Running && time.Since(taskStatus.startTime) > TaskTTL {
+				c.mapTaskStatus[i].workerId = args.WorkerId
+				c.mapTaskStatus[i].startTime = time.Now()
+				reply.Task = &Task{
+					TaskId:   taskStatus.taskId,
+					WorkerId: args.WorkerId,
+					TaskType: MapTask,
+					File:     c.files[taskStatus.taskId],
+					NMap:     c.nMap,
+					NReduce:  c.nReduce,
+				}
+				return nil
+			}
 			if taskStatus.processStatus == Waiting {
 				c.mapTaskStatus[i].processStatus = Running
 				c.mapTaskStatus[i].workerId = args.WorkerId
@@ -95,6 +110,18 @@ func (c *Coordinator) RequestTask(args *RequestTaskArgs, reply *RequestTaskReply
 		return nil
 	} else if !c.reduceDone {
 		for i, taskStatus := range c.reduceTaskStatus {
+			if taskStatus.processStatus == Running && time.Since(taskStatus.startTime) > TaskTTL {
+				c.reduceTaskStatus[i].workerId = args.WorkerId
+				c.reduceTaskStatus[i].startTime = time.Now()
+				reply.Task = &Task{
+					TaskId:   taskStatus.taskId,
+					WorkerId: args.WorkerId,
+					TaskType: ReduceTask,
+					NMap:     c.nMap,
+					NReduce:  c.nReduce,
+				}
+				return nil
+			}
 			if taskStatus.processStatus == Waiting {
 				c.reduceTaskStatus[i].processStatus = Running
 				c.reduceTaskStatus[i].workerId = args.WorkerId

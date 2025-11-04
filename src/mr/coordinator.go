@@ -1,6 +1,7 @@
 package mr
 
 import (
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -107,7 +108,7 @@ func (c *Coordinator) RequestTask(args *RequestTaskArgs, reply *RequestTaskReply
 			}
 		}
 		reply.Task = &Task{
-			TaskType: ExitTask,
+			TaskType: WaitTask,
 		}
 		return nil
 	}
@@ -120,30 +121,53 @@ func (c *Coordinator) RequestTask(args *RequestTaskArgs, reply *RequestTaskReply
 func (c *Coordinator) Report(args *ReportTaskArgs, reply *ReportTaskReply) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	task := args.Task
-	if task.TaskType == MapTask {
-		if c.mapTaskStatus[task.TaskId].workerId == task.WorkerId && c.mapTaskStatus[task.TaskId].processStatus == Running {
-			c.mapTaskStatus[task.TaskId].processStatus = Finished
+
+	switch task.TaskType {
+	case MapTask:
+		if err := c.updateTaskStatus(c.mapTaskStatus, task); err != nil {
+			return err
 		}
-		for _, taskStatus := range c.mapTaskStatus {
-			if taskStatus.processStatus != Finished {
-				return nil
-			}
+		if c.allTasksFinished(c.mapTaskStatus) {
+			c.mapDone = true
 		}
-		c.mapDone = true
+	case ReduceTask:
+		if err := c.updateTaskStatus(c.reduceTaskStatus, task); err != nil {
+			return err
+		}
+		if c.allTasksFinished(c.reduceTaskStatus) {
+			c.reduceDone = true
+		}
+	default:
+		return fmt.Errorf("unknown task type: %d", task.TaskType)
 	}
-	if task.TaskType == ReduceTask {
-		if c.reduceTaskStatus[task.TaskId].workerId == task.WorkerId && c.reduceTaskStatus[task.TaskId].processStatus == Running {
-			c.reduceTaskStatus[task.TaskId].processStatus = Finished
-		}
-		for _, taskStatus := range c.reduceTaskStatus {
-			if taskStatus.processStatus != Finished {
-				return nil
-			}
-		}
-		c.reduceDone = true
-	}
+
 	return nil
+}
+
+// updateTaskStatus updates the status of a specific task and returns an error if the task is not in the expected state.
+func (c *Coordinator) updateTaskStatus(taskStatuses []TaskStatus, task *Task) error {
+	for i, ts := range taskStatuses {
+		if ts.taskId == task.TaskId {
+			if ts.workerId == task.WorkerId && ts.processStatus == Running {
+				c.mapTaskStatus[i].processStatus = Finished
+				return nil
+			}
+			return fmt.Errorf("task %d is not in the expected state", task.TaskId)
+		}
+	}
+	return fmt.Errorf("task %d not found", task.TaskId)
+}
+
+// allTasksFinished checks if all tasks in the given task statuses are finished.
+func (c *Coordinator) allTasksFinished(taskStatuses []TaskStatus) bool {
+	for _, ts := range taskStatuses {
+		if ts.processStatus != Finished {
+			return false
+		}
+	}
+	return true
 }
 
 // Example an example RPC handler.
